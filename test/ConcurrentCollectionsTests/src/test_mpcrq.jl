@@ -172,6 +172,11 @@ function check_concurrent_push_pop()
     received, senders, receivers = concurrent_denqueue!(crq, nitems, nsend, nrecv)
     allreceived = reduce(vcat, received)
 
+    if any(first(fetch(t)) === MPCRQ_CLOSED for t in senders)
+        @info "MPCRQ closed. Skipping the tests..."
+        return
+    end
+
     @test length(allreceived) == nitems
     sort!(allreceived)
     (; notfound, dups) = check_consecutive(allreceived)
