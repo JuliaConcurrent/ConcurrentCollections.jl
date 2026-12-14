@@ -5,6 +5,7 @@ makedocs(
     sitename = "ConcurrentCollections",
     format = Documenter.HTML(),
     modules = [ConcurrentCollections],
+    checkdocs = :exports,
 )
 
 for (root, dirs, files) in walkdir(joinpath(@__DIR__, "build"))
