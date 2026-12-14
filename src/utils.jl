@@ -4,6 +4,8 @@
 assertion_enabled() = false
 # assertion_enabled() = true
 
+@inline max_threadid() = Threads.maxthreadid()
+
 function enable_assertion()
     prev = assertion_enabled()
     @eval assertion_enabled() = true
