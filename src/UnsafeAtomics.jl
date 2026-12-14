@@ -1,9 +1,5 @@
 module UnsafeAtomics
 
-using Base.Sys: WORD_SIZE
-using Base.Threads: inttypes, llvmtypes
-using Core.Intrinsics: llvmcall
-
 const unordered = Val{:unordered}()
 const monotonic = Val{:monotonic}()
 const acquire = Val{:acquire}()
@@ -11,7 +7,14 @@ const release = Val{:release}()
 const acq_rel = Val{:acq_rel}()
 const seq_cst = Val{:seq_cst}()
 
-const orderings = [:unordered, :monotonic, :acquire, :release, :acq_rel, :seq_cst]
+const IntTypes = Union{Int8,Int16,Int32,Int64,Int128,UInt8,UInt16,UInt32,UInt64,UInt128}
+
+@inline julia_order(::Val{:unordered}) = :unordered
+@inline julia_order(::Val{:monotonic}) = :monotonic
+@inline julia_order(::Val{:acquire}) = :acquire
+@inline julia_order(::Val{:release}) = :release
+@inline julia_order(::Val{:acq_rel}) = :acquire_release
+@inline julia_order(::Val{:seq_cst}) = :sequentially_consistent
 
 @inline load(x) = load(x, seq_cst)
 @inline store!(x, v) = store!(x, v, seq_cst)
@@ -20,6 +23,23 @@ const orderings = [:unordered, :monotonic, :acquire, :release, :acq_rel, :seq_cs
 
 right(_, x) = x
 
+@inline load(x::Ptr{T}, ord::Val) where {T<:IntTypes} =
+    unsafe_load(x, julia_order(ord))
+
+@inline function store!(x::Ptr{T}, v::T, ord::Val) where {T<:IntTypes}
+    unsafe_store!(x, v, julia_order(ord))
+    return nothing
+end
+
+@inline cas!(x::Ptr{T}, cmp::T, new::T, so::Val, fo::Val) where {T<:IntTypes} =
+    unsafe_replace!(x, cmp, new, julia_order(so), julia_order(fo)).old
+
+@inline modify!(ptr::Ptr{T}, ::typeof(right), x::T, ord::Val) where {T<:IntTypes} =
+    unsafe_swap!(ptr, x, julia_order(ord))
+
+@inline modify!(ptr::Ptr{T}, op::OP, x::T, ord::Val) where {T<:IntTypes,OP} =
+    first(unsafe_modify!(ptr, op, x, julia_order(ord)))
+
 const OP_RMW_TABLE = [
     (+) => :add,
     (-) => :sub,
@@ -27,7 +47,7 @@ const OP_RMW_TABLE = [
     (&) => :and,
     (⊼) => :nand,
     (|) => :or,
-    (⊻) => xor,
+    (⊻) => :xor,
     max => :max,
     min => :min,
 ]
@@ -35,100 +55,8 @@ const OP_RMW_TABLE = [
 for (op, rmwop) in OP_RMW_TABLE
     fn = Symbol(rmwop, "!")
     @eval @inline $fn(x, v) = $fn(x, v, seq_cst)
-    @eval @inline modify!(ptr, ::typeof($op), x, ord::Val) = $fn(ptr, x, ord)
-end
-
-for typ in inttypes
-    lt = llvmtypes[typ]
-    rt = "$lt, $lt*"
-
-    for ord in orderings
-        ord in [:release, :acq_rel] && continue
-
-        @eval function load(x::Ptr{$typ}, ::$(Val{ord}))
-            return llvmcall(
-                $("""
-                %ptr = inttoptr i$WORD_SIZE %0 to $lt*
-                %rv = load atomic $rt %ptr $ord, align $(sizeof(typ))
-                ret $lt %rv
-                """),
-                $typ,
-                Tuple{Ptr{$typ}},
-                x,
-            )
-        end
-    end
-
-    for ord in orderings
-        ord in [:acquire, :acq_rel] && continue
-
-        @eval function store!(x::Ptr{$typ}, v::$typ, ::$(Val{ord}))
-            return llvmcall(
-                $("""
-                %ptr = inttoptr i$WORD_SIZE %0 to $lt*
-                store atomic $lt %1, $lt* %ptr $ord, align $(sizeof(typ))
-                ret void
-                """),
-                Cvoid,
-                Tuple{Ptr{$typ},$typ},
-                x,
-                v,
-            )
-        end
-    end
-
-    for success_ordering in orderings[2:end],
-        failure_ordering in [:monotonic, :acquire, :seq_cst]
-
-        @eval function cas!(
-            x::Ptr{$typ},
-            cmp::$typ,
-            new::$typ,
-            ::$(Val{success_ordering}),
-            ::$(Val{failure_ordering}),
-        )
-            return llvmcall(
-                $(
-                    """
-                    %ptr = inttoptr i$WORD_SIZE %0 to $lt*
-                    %rs = cmpxchg $lt* %ptr, $lt %1, $lt %2 $success_ordering $failure_ordering
-                    %rv = extractvalue { $lt, i1 } %rs, 0
-                    ret $lt %rv
-                    """
-                ),
-                $typ,
-                Tuple{Ptr{$typ},$typ,$typ},
-                x,
-                cmp,
-                new,
-            )
-        end
-    end
-
-    for rmwop in [:add, :sub, :xchg, :and, :nand, :or, :xor, :max, :min]
-        rmw = string(rmwop)
-        fn = Symbol(rmw, "!")
-        if (rmw == "max" || rmw == "min") && typ <: Unsigned
-            # LLVM distinguishes signedness in the operation, not the integer type.
-            rmw = "u" * rmw
-        end
-        for ord in orderings
-            @eval function $fn(x::Ptr{$typ}, v::$typ, ::$(Val{ord}))
-                return llvmcall(
-                    $("""
-                    %ptr = inttoptr i$WORD_SIZE %0 to $lt*
-                    %rv = atomicrmw $rmw $lt* %ptr, $lt %1 $ord
-                    ret $lt %rv
-                    """),
-                    $typ,
-                    Tuple{Ptr{$typ},$typ},
-                    x,
-                    v,
-                )
-            end
-        end
-    end
-
+    @eval @inline $fn(x::Ptr{T}, v::T, ord::Val) where {T<:IntTypes} =
+        modify!(x, $op, v, ord)
 end
 
 end  # module UnsafeAtomics

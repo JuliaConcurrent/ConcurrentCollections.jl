@@ -53,7 +53,7 @@ end
 # TODO: pad
 
 function IndirectConcurrentRingQueueNode{T}(len::Int) where {T}
-    buffers = [Vector{T}(undef, len) for _ in 1:Threads.nthreads()]
+    buffers = [Vector{T}(undef, len) for _ in 1:max_threadid()]
     ring = [CRQSlot(Int32Bool(Int32(i), true), UInt32(0)) for i in 1:len]
     head = Int32(1)
     tail_closed = Int32(1)
@@ -97,7 +97,7 @@ function trypush!(crq::IndirectConcurrentRingQueueNode, x)
     let t = @atomic crq.tail_closed
         if isclosed(crq, t)
             return false  # closed
-        elseif t ≥ typemax(Int32) - Threads.nthreads()
+        elseif t ≥ typemax(Int32) - max_threadid()
             _close(crq, t)
             return false  # closed
         end
@@ -108,7 +108,7 @@ function trypush!(crq::IndirectConcurrentRingQueueNode, x)
         t = (@atomic crq.tail_closed += true) - true
         if isclosed(crq, t)
             return false  # closed
-        elseif t ≥ typemax(Int32) - Threads.nthreads()
+        elseif t ≥ typemax(Int32) - max_threadid()
             # Note: this condition is relying on that there are only at most
             # `nthreads()` instances on `trypush!` calls at once; i.e., no yield
             # point.
