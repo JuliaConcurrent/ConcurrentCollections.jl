@@ -196,9 +196,9 @@ function IndirectMultiPolarityConcurrentRingQueueNode{T}(log2len::Int) where {T}
     if T <: NullableInline32 && isconcretetype(T)
         data = nothing
     else
-        data = [Vector{T}(undef, len) for _ in 1:Threads.nthreads()]
+        data = [Vector{T}(undef, len) for _ in 1:max_threadid()]
     end
-    waiters = [Vector{Waiter{T}}(undef, len) for _ in 1:Threads.nthreads()]
+    waiters = [Vector{Waiter{T}}(undef, len) for _ in 1:max_threadid()]
     ring = init_ring!(cacheline_padded_vector(MPCRQSlot{UInt32}, len))
     data_idx = Int32(1)
     antidata_idx = Int32(1)
@@ -308,7 +308,7 @@ function denqueue!(
     crq::IndirectMultiPolarityConcurrentRingQueueNode{T},
     x::Union{T,Waiter{T}},
 ) where {T}
-    nthreads = Int32(Threads.nthreads())
+    nthreads = Int32(max_threadid())
 
     local polarity::Polarity = x isa Waiter{T} ? ANTIDATA : DATA
     R = 2^crq.log2len

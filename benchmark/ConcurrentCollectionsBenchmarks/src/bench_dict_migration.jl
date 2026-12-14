@@ -31,7 +31,7 @@ function setup(; generate_options...)
             migrate_serial!(newslots, slots),
             setup = begin
                 dict = CACHE[][$key]::$CacheType
-                slots = copy(dict.slots)
+                slots = deepcopy(dict.slots)
                 newslots = similar(slots, length(slots) * 2)
             end,
             evals = 1,

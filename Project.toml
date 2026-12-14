@@ -4,4 +4,4 @@ authors = ["Takafumi Arakaki <aka.tkf@gmail.com> and contributors"]
 version = "0.1.2-DEV"
 
 [compat]
-julia = "1.7"
+julia = "1.13"

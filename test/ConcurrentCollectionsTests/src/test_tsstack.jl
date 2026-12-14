@@ -21,9 +21,10 @@ function pushpop(xs, ntasks = Threads.nthreads())
             Threads.@spawn begin
                 local ys = eltype(xs)[]
                 while true
+                    d = done[]
                     r = maybepop!(stack)
                     if r === nothing
-                        done[] && break
+                        d && break
                         continue
                     end
                     push!(ys, something(r))

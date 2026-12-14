@@ -4,7 +4,7 @@ struct ThreadLocalCache{T}
 end
 
 function ThreadLocalCache{T}(; size::Integer = 4) where {T}
-    cache = [empty!(Vector{T}(undef, size)) for _ in 1:Threads.nthreads()]
+    cache = [empty!(Vector{T}(undef, size)) for _ in 1:max_threadid()]
     return ThreadLocalCache(cache, size)
 end
 

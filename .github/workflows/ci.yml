@@ -13,20 +13,21 @@ jobs:
     strategy:
       matrix:
         julia-version:
-          - '1'
+          - '1.13'
+          - 'pre'
           - 'nightly'
-        nthreads: ['1', '2']
+        nthreads: ['1', '2', '4,1', '4,0']
         assertion: ['false']
         include:
-          - julia-version: '1'
-            nthreads: '2'
+          - julia-version: '1.13'
+            nthreads: '4,1'
             assertion: 'true'
       fail-fast: false
     name: Test Julia ${{ matrix.julia-version }} nthreads=${{ matrix.nthreads }} assertion=${{ matrix.assertion }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - name: Setup julia
-        uses: julia-actions/setup-julia@v1
+        uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.julia-version }}
       # Use `JULIA_PKG_SERVER` mitigation implemented in julia-buildpkg:
@@ -47,7 +48,7 @@ jobs:
     env:
       GKSwstype: "nul"
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@latest
         with:
           version: nightly
